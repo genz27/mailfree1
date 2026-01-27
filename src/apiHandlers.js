@@ -228,7 +228,11 @@ export async function handleApiRequest(request, db, mailDomains, options = { moc
     const lengthParam = Number(url.searchParams.get('length') || 0);
     const randomId = generateRandomId(lengthParam || undefined);
     const domains = isMock ? MOCK_DOMAINS : (Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')]);
-    const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(url.searchParams.get('domainIndex') || 0)));
+    // 随机选择域名：如果传入了 domainIndex 参数则使用指定的，否则随机选择
+    const domainIndexParam = url.searchParams.get('domainIndex');
+    const domainIdx = domainIndexParam !== null && domainIndexParam !== '' 
+      ? Math.max(0, Math.min(domains.length - 1, Number(domainIndexParam)))
+      : Math.floor(Math.random() * domains.length);
     const chosenDomain = domains[domainIdx] || domains[0];
     const email = `${randomId}@${chosenDomain}`;
     // 访客模式不写入历史
@@ -354,7 +358,10 @@ export async function handleApiRequest(request, db, mailDomains, options = { moc
       const valid = /^[a-z0-9._-]{1,64}$/i.test(local);
       if (!valid) return new Response('非法用户名', { status: 400 });
       const domains = Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')];
-      const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(body.domainIndex || 0)));
+      // 随机选择域名：如果传入了 domainIndex 参数则使用指定的，否则随机选择
+      const domainIdx = (body.domainIndex !== undefined && body.domainIndex !== null && body.domainIndex !== '')
+        ? Math.max(0, Math.min(domains.length - 1, Number(body.domainIndex)))
+        : Math.floor(Math.random() * domains.length);
       const chosenDomain = domains[domainIdx] || domains[0];
       const email = `${local}@${chosenDomain}`;
       

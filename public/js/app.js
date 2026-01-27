@@ -573,8 +573,13 @@ if (els.createCustomOverlay){
     try{
       const local = (els.customLocalOverlay?.value || '').trim();
       if (!/^[A-Za-z0-9._-]{1,64}$/.test(local)) { showToast('用户名不合法，仅限字母/数字/._-', 'warn'); return; }
-      const domainIndex = Number(domainSelect?.value || 0);
-      const r = await api('/api/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ local, domainIndex }) });
+      const domainValue = domainSelect?.value;
+      // 构建请求体：如果选择的是“随机”或未选择，不传递 domainIndex
+      const payload = { local };
+      if (domainValue && domainValue !== 'random') {
+        payload.domainIndex = Number(domainValue);
+      }
+      const r = await api('/api/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
       if (!r.ok){ 
         const t = await r.text(); 
         if (r.status === 409) {
@@ -645,13 +650,21 @@ if (lenRange && lenVal){
 function populateDomains(domains){
   if (!domainSelect) return;
   const list = Array.isArray(domains) ? domains : [];
-  domainSelect.innerHTML = list.map((d,i)=>`<option value="${i}">${d}</option>`).join('');
+  // 多个域名时添加“随机”选项，单个域名时不需要
+  const hasMultipleDomains = list.length > 1;
+  const randomOption = hasMultipleDomains ? '<option value="random">随机域名</option>' : '';
+  domainSelect.innerHTML = randomOption + list.map((d,i)=>`<option value="${i}">${d}</option>`).join('');
   const stored = localStorage.getItem(STORAGE_KEYS.domain) || '';
-  const idx = stored ? list.indexOf(stored) : -1;
-  domainSelect.selectedIndex = idx >= 0 ? idx : 0;
+  // 如果上次选择的是“随机”或某个域名，恢复该选择
+  if (stored === 'random' && hasMultipleDomains) {
+    domainSelect.value = 'random';
+  } else {
+    const idx = stored ? list.indexOf(stored) : -1;
+    domainSelect.selectedIndex = idx >= 0 ? (hasMultipleDomains ? idx + 1 : idx) : 0;
+  }
   domainSelect.addEventListener('change', ()=>{
     const opt = domainSelect.options[domainSelect.selectedIndex];
-    if (opt) localStorage.setItem(STORAGE_KEYS.domain, opt.textContent || '');
+    if (opt) localStorage.setItem(STORAGE_KEYS.domain, opt.value === 'random' ? 'random' : (opt.textContent || ''));
   }, { once: true });
 }
 
@@ -786,8 +799,11 @@ els.gen.onclick = async () => {
   try {
     setButtonLoading(els.gen, '正在生成…');
     const len = Number((lenRange && lenRange.value) || localStorage.getItem(STORAGE_KEYS.length) || 8);
-    const domainIndex = Number(domainSelect?.value || 0);
-    const r = await api(`/api/generate?length=${Math.max(8, Math.min(30, isNaN(len) ? 8 : len))}&domainIndex=${isNaN(domainIndex)?0:domainIndex}`);
+    const domainValue = domainSelect?.value;
+    // 如果选择的是“随机”或未选择，不传递 domainIndex 让后端随机
+    const domainParam = (domainValue && domainValue !== 'random') 
+      ? `&domainIndex=${Number(domainValue)}` : '';
+    const r = await api(`/api/generate?length=${Math.max(8, Math.min(30, isNaN(len) ? 8 : len))}${domainParam}`);
     if (!r.ok){ const t = await r.text(); throw new Error(t); }
     const data = await r.json();
     // 持久化选择
@@ -842,18 +858,21 @@ if (els.genName) {
     try {
       setButtonLoading(els.genName, '正在生成…');
       const len = Number((lenRange && lenRange.value) || localStorage.getItem(STORAGE_KEYS.length) || 8);
-      const domainIndex = Number(domainSelect?.value || 0);
       
       // 使用随机人名生成用户名
       const localName = generateRandomId(Math.max(8, Math.min(30, isNaN(len) ? 8 : len)));
       
+      const domainValue = domainSelect?.value;
+      // 构建请求体：如果选择的是“随机”或未选择，不传递 domainIndex
+      const payload = { local: localName };
+      if (domainValue && domainValue !== 'random') {
+        payload.domainIndex = Number(domainValue);
+      }
+      
       const r = await api('/api/create', { 
         method: 'POST', 
         headers: {'Content-Type': 'application/json'}, 
-        body: JSON.stringify({ 
-          local: localName, 
-          domainIndex: isNaN(domainIndex) ? 0 : domainIndex 
-        }) 
+        body: JSON.stringify(payload) 
       });
       
       if (!r.ok) { 
